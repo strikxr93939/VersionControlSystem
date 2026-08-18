@@ -57,4 +57,4 @@ Write-Host "  Admin:   http://localhost:3000"      -ForegroundColor White
 Write-Host ""
 Write-Host "To switch to a network server:" -ForegroundColor Yellow
 Write-Host "  1. agent\versioncontrol.agent\appsettings.json -> Api:BaseUrl"
-Write-Host "  2. admin-client\.env -> REACT_APP_API_URL"
+Write-Host "  2. admin-client\.env -> REACT_APP_API_URL"  

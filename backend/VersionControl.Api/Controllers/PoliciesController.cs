@@ -138,19 +138,22 @@ public class PoliciesController : ControllerBase
     }
 
     /// <summary>Update a policy.</summary>
-    [HttpPut("{id:guid}")]
+    [HttpPut("{id}")]
     [ProducesResponseType(typeof(PolicyResponse), 200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> Update(
-        Guid id,
+        string id,
         [FromBody] CreatePolicyRequest request,
         CancellationToken ct = default)
     {
+        if (!Guid.TryParse(id, out var guidId))
+            return BadRequest("Invalid policy ID format.");
+
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
-        var policy = await _db.Policies.FindAsync(new object[] { id }, ct);
+        var policy = await _db.Policies.FindAsync(new object[] { guidId }, ct);
         if (policy is null) return NotFound();
 
         policy.ProgramPattern = request.ProgramPattern;
@@ -169,13 +172,32 @@ public class PoliciesController : ControllerBase
         return Ok(MapToResponse(policy));
     }
 
+    /// <summary>
+    /// Обновление политики через POST (обход проблемы с PUT).
+    /// Админка использует этот метод для обновления.
+    /// </summary>
+    [HttpPost("{id}/update")]
+    [ProducesResponseType(typeof(PolicyResponse), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdateViaPost(
+        string id,
+        [FromBody] CreatePolicyRequest request,
+        CancellationToken ct = default)
+    {
+        return await Update(id, request, ct);
+    }
+
     /// <summary>Toggle active status.</summary>
-    [HttpPatch("{id:guid}/toggle")]
+    [HttpPatch("{id}/toggle")]
     [ProducesResponseType(typeof(PolicyResponse), 200)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> Toggle(Guid id, CancellationToken ct = default)
+    public async Task<IActionResult> Toggle(string id, CancellationToken ct = default)
     {
-        var policy = await _db.Policies.FindAsync(new object[] { id }, ct);
+        if (!Guid.TryParse(id, out var guidId))
+            return BadRequest("Invalid policy ID format.");
+
+        var policy = await _db.Policies.FindAsync(new object[] { guidId }, ct);
         if (policy is null) return NotFound();
 
         policy.IsActive = !policy.IsActive;
@@ -189,19 +211,22 @@ public class PoliciesController : ControllerBase
     /// DELETE-запросы с телом обрезаются некоторыми прокси и балансировщиками.
     /// Reason обязателен — без него удалить нельзя.
     /// </summary>
-    [HttpPost("{id:guid}/delete")]
+    [HttpPost("{id}/delete")]
     [ProducesResponseType(204)]
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> Delete(
-        Guid id,
+        string id,
         [FromBody] DeletePolicyRequest request,
         CancellationToken ct = default)
     {
+        if (!Guid.TryParse(id, out var guidId))
+            return BadRequest("Invalid policy ID format.");
+
         if (request is null || string.IsNullOrWhiteSpace(request.Reason))
             return BadRequest("A deletion reason is required.");
 
-        var policy = await _db.Policies.FindAsync(new object[] { id }, ct);
+        var policy = await _db.Policies.FindAsync(new object[] { guidId }, ct);
         if (policy is null) return NotFound();
 
         // Archive a snapshot before deleting
@@ -234,12 +259,12 @@ public class PoliciesController : ControllerBase
     }
 
     // Оставляем старый DELETE для совместимости (Swagger, прямые curl-запросы)
-    [HttpDelete("{id:guid}")]
+    [HttpDelete("{id}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> DeleteLegacy(
-        Guid id,
+        string id,
         [FromBody] DeletePolicyRequest? request,
         CancellationToken ct = default)
     {

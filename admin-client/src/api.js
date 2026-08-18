@@ -28,13 +28,11 @@ export const createPolicy = (body) =>
   request('/api/policies', { method: 'POST', body: JSON.stringify(body) });
 
 export const updatePolicy = (id, body) =>
-  request(`/api/policies/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+  request(`/api/policies/${id}/update`, { method: 'POST', body: JSON.stringify(body) });
 
 export const togglePolicy = (id) =>
   request(`/api/policies/${id}/toggle`, { method: 'PATCH' });
 
-// БАГ #4 ИСПРАВЛЕН: DELETE с телом заменён на POST /delete
-// Некоторые прокси и балансировщики обрезают тело у DELETE-запросов.
 export const deletePolicy = (id, reason, deletedBy = 'admin') =>
   request(`/api/policies/${id}/delete`, {
     method: 'POST',
@@ -66,5 +64,9 @@ export const getAgentTasks = (limit = 100) =>
 export const createAgentTask = (body) =>
   request('/api/agent-tasks', { method: 'POST', body: JSON.stringify(body) });
 
+export const bulkUpdateTpo = (body = {}) =>
+  request('/api/agent-tasks/bulk-update-tpo', { method: 'POST', body: JSON.stringify(body) });
+
 export const deleteAgentTask = (id) =>
   request(`/api/agent-tasks/${id}`, { method: 'DELETE' });
+

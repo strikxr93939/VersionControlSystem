@@ -225,6 +225,8 @@ public class ApiService
 
     // ── TPO sync report ───────────────────────────────────────────────────
 
+        // ── TPO sync report ───────────────────────────────────────────────────
+
     public async Task ReportTpoSyncAsync(SyncResult result, CancellationToken ct = default)
     {
         var payload = new
@@ -237,8 +239,8 @@ public class ApiService
             moved        = result.Moved,
             removed      = result.Removed,
             errors       = result.Errors,
-            log          = result.LogText,
-            timestamp    = result.Timestamp
+            log          = result.LogText
+            // Timestamp убран — сервер использует своё время
         };
 
         try

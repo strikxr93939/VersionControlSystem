@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "m3a4AziqQm8=",
+  "dgSpecHash": "SxgGmNKojhM=",
   "success": true,
   "projectFilePath": "C:\\techsoft\\repos\\VersionControlSystem\\backend\\VersionControl.Infrastructure\\VersionControl.Infrastructure.csproj",
   "expectedPackageFiles": [
@@ -26,5 +26,18 @@
     "C:\\Users\\EvdokimovVA\\.nuget\\packages\\sqlitepclraw.lib.e_sqlite3\\2.1.11\\sqlitepclraw.lib.e_sqlite3.2.1.11.nupkg.sha512",
     "C:\\Users\\EvdokimovVA\\.nuget\\packages\\sqlitepclraw.provider.e_sqlite3\\2.1.11\\sqlitepclraw.provider.e_sqlite3.2.1.11.nupkg.sha512"
   ],
-  "logs": []
+  "logs": [
+    {
+      "code": "NU1903",
+      "level": "Warning",
+      "message": "Package 'SQLitePCLRaw.lib.e_sqlite3' 2.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-2m69-gcr7-jv3q",
+      "projectPath": "C:\\techsoft\\repos\\VersionControlSystem\\backend\\VersionControl.Infrastructure\\VersionControl.Infrastructure.csproj",
+      "warningLevel": 1,
+      "filePath": "C:\\techsoft\\repos\\VersionControlSystem\\backend\\VersionControl.Infrastructure\\VersionControl.Infrastructure.csproj",
+      "libraryId": "SQLitePCLRaw.lib.e_sqlite3",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    }
+  ]
 }

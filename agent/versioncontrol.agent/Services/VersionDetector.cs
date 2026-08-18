@@ -18,10 +18,21 @@ namespace VersionControl.Agent.Services;
 /// </summary>
 public class VersionDetector
 {
-    // Matches: v20.7.5 | v1.3.4 | 20.7.5 | 1.3 | v2.1.0.3
+    // Extract only tokens that look like REAL versions.
+    // Policy versions are usually in formats like:
+    //   v20.7.5 / 20.7.5 / 20.7.5.0
+    // but we must avoid false positives like "цех 7".
+    //
+    // Heuristic:
+    //  - prefer optional 'v' prefix
+    //  - require at least ONE dot in the numeric part (e.g. 20.7.5, 2.6.3)
+    //  - require a dot-separated token boundary (start/end or non-digit separators)
     private static readonly Regex VersionRegex = new(
-        @"[vV]?(\d+\.\d+(?:\.\d+)*(?:\.\d+)?)",
+        @"(?:^|[^0-9])v?\.?\s*(\d+\s*[\.,]\s*\d+(?:[\.,]\s*\d+)*)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+
+
 
 
     private readonly ILogger<VersionDetector> _logger;
@@ -45,31 +56,48 @@ public class VersionDetector
     /// </summary>
     public string? GetVersion(Process process)
     {
-        string? version;
-
-        // 1. FileVersionInfo (standard Windows PE resource) — HIGHEST PRIORITY
-        //    Most reliable: embedded in the actual .exe binary.
-        version = GetFileVersion(process);
-        if (version is not null)
-        {
-            _logger.LogDebug(
-                "Version {v} from FileVersionInfo for {name}",
-                version, process.ProcessName);
-            return version;
-        }
-
-        // 2. Folder name — AUTHORITATIVE for ТПО programs
-        //    ТПО programs carry version in folder name (e.g. "Ввод дефектов 7 цех v20.7.2").
-        //    This is more reliable than ProcessName because a user can rename
-        //    a shortcut or the process title, but the installation folder rarely changes.
-        version = ExtractFromFolderName(process);
-        if (version is not null)
+        // 1) Для ТПО программ версия в имени обычно «каноническая» (например: "... v20.7.2").
+        //    У FileVersionInfo часто бывает другая версия (например: 20.4.9.0), поэтому
+        //    берём версию из папки/имени раньше, чтобы политика сравнивалась с ожидаемым форматом.
+        var nameVersion = ExtractFromFolderName(process);
+        if (nameVersion is not null)
         {
             _logger.LogDebug(
                 "Version {v} from folder name for {name}",
-                version, process.ProcessName);
-            return version;
+                nameVersion, process.ProcessName);
+            return nameVersion;
         }
+
+        // 2) Из имени файла (если версия там)
+        var fileNameVersion = ExtractFromFileName(process);
+        if (fileNameVersion is not null)
+        {
+            _logger.LogDebug(
+                "Version {v} from file name for {name}",
+                fileNameVersion, process.ProcessName);
+            return fileNameVersion;
+        }
+
+        // 3) Для ТПО важно не брать случайные PE-версии (они могут отличаться от “vXX.YY.ZZ”
+        //    в имени папки). Поэтому FileVersionInfo используем только как fallback,
+        //    но после folder/file попыток.
+        var version = GetFileVersion(process);
+        if (version is not null)
+        {
+            // IMPORTANT: если в PE-версии НЕТ префикса v (обычно вида 20.4.9.0),
+            // то политики для ТПО часто сравнивают с v20.7.2 — это может ломать логику.
+            // Возвращаем только если PE-версия тоже выглядит как vX.Y.Z.
+            var normalized = ExtractVersion(version);
+            if (normalized is not null)
+            {
+                _logger.LogDebug(
+                    "Version {v} from FileVersionInfo (validated) for {name}",
+                    normalized, process.ProcessName);
+                return normalized;
+            }
+        }
+
+        // (folder/file уже не сработали) fallback дальше
 
         // 3. Executable file name
         //    Some ТПО programs embed version in the .exe filename.
@@ -219,8 +247,9 @@ public class VersionDetector
     // ── Shared helper ─────────────────────────────────────────────────────
 
     /// <summary>
-    /// Extracts the first version-like token from a string.
-    /// Matches: v20.7.5 | v1.3.4 | 2.1.0 | 1.3
+    /// Extracts the first version token.
+    /// We require a 'v' prefix (to reduce false positives like 'цех 7').
+    /// Also normalizes separators ',' -> '.'
     /// </summary>
     private static string? ExtractVersion(string? input)
     {
@@ -228,6 +257,11 @@ public class VersionDetector
             return null;
 
         var m = VersionRegex.Match(input);
-        return m.Success ? m.Groups[1].Value : null;
+        if (!m.Success)
+            return null;
+
+        var ver = m.Groups[1].Value;
+        ver = ver.Replace(',', '.');
+        return ver.Trim();
     }
 }

@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "DCwLZZxTouY=",
+  "dgSpecHash": "ZHCCKmmOn5o=",
   "success": true,
-  "projectFilePath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
+  "projectFilePath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\EvdokimovVA\\.nuget\\packages\\microsoft.aspnetcore.connections.abstractions\\10.0.8\\microsoft.aspnetcore.connections.abstractions.10.0.8.nupkg.sha512",
     "C:\\Users\\EvdokimovVA\\.nuget\\packages\\microsoft.aspnetcore.http.connections.client\\10.0.8\\microsoft.aspnetcore.http.connections.client.10.0.8.nupkg.sha512",

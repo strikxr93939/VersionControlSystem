@@ -1,0 +1,8 @@
+C:\techsoft\repos\VersionControlSystem\publish\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\publish\appsettings.json
+C:\techsoft\repos\VersionControlSystem\publish\VersionControl.Api.pdb
+C:\techsoft\repos\VersionControlSystem\publish\aspnetcorev2_inprocess.dll
+C:\techsoft\repos\VersionControlSystem\publish\e_sqlite3.dll
+C:\techsoft\repos\VersionControlSystem\publish\VersionControl.Infrastructure.pdb
+C:\techsoft\repos\VersionControlSystem\publish\VersionControl.Domain.pdb
+C:\techsoft\repos\VersionControlSystem\publish\VersionControl.Api.exe

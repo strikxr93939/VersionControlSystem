@@ -230,7 +230,6 @@ C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\ne
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\hostfxr.dll
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\hostpolicy.dll
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\mscordaccore.dll
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\mscordaccore_amd64_amd64_10.0.826.23019.dll
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\mscordbi.dll
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\mscorrc.dll
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\msquic.dll
@@ -243,3 +242,8 @@ C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\obj\Release\ne
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\obj\Release\net10.0\win-x64\versioncontrol.agent.pdb
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\obj\Release\net10.0\win-x64\versioncontrol.agent.genruntimeconfig.cache
 C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\obj\Release\net10.0\win-x64\ref\versioncontrol.agent.dll
+C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\deploy\agent-published\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\deploy\agent-published\appsettings.json
+C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\deploy\agent-published\versioncontrol.agent.deps.json
+C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\deploy\agent-published\versioncontrol.agent.runtimeconfig.json
+C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\bin\Release\net10.0\win-x64\mscordaccore_amd64_amd64_10.0.926.27113.dll

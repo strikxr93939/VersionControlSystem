@@ -146,7 +146,7 @@ if ($violationsTableExists -eq "0") {
         } else {
             Write-Host "  Column exists: $colName" -ForegroundColor Gray
         }
-    }
+    } 
 
     if ($addedColumns.Count -gt 0) {
         Write-Host "`nAdded columns to Violations: $($addedColumns -join ', ')" -ForegroundColor Green

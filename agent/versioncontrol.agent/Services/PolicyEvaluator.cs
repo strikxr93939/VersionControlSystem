@@ -13,9 +13,7 @@ public class PolicyEvaluator
 
     /// <summary>
     /// Find the first policy that matches the given process name.
-    /// Matching is case-insensitive substring search on ProgramPattern,
-    /// with transliteration so "kanban" matches pattern "канбан" and vice versa.
-    /// Also checks workshop filter and exceptions list.
+    /// Uses TpoNameNormalizer for transliteration and name normalization.
     /// </summary>
     public PolicyDto? MatchPolicy(
         string processName,
@@ -24,9 +22,8 @@ public class PolicyEvaluator
     {
         var now = DateTime.UtcNow;
 
-        // Pre-compute normalised forms of the process name once
-        var processLatin    = TpoNameNormalizer.NormalizeToLatin(processName);
-        var processCyrillic = TpoNameNormalizer.NormalizeToCyrillic(processName);
+        // Нормализуем имя процесса через TpoNameNormalizer
+        var normalizedProcessName = TpoNameNormalizer.NormalizeProgramName(processName);
 
         return policies.FirstOrDefault(p =>
         {
@@ -39,41 +36,53 @@ public class PolicyEvaluator
             if (p.EndTime.HasValue && p.EndTime.Value < now)
                 return false;
 
-            // Pattern match: try raw first (fast path), then transliterated forms.
-            // This handles four cases:
-            //   1. pattern=kanban,  process=kanban  (both Latin)
-            //   2. pattern=канбан,  process=канбан  (both Cyrillic)
-            //   3. pattern=канбан,  process=kanban  (Cyr pattern, Lat process)
-            //   4. pattern=kanban,  process=канбан  (Lat pattern, Cyr process)
-            var patternLatin    = TpoNameNormalizer.NormalizeToLatin(p.ProgramPattern);
-            var patternCyrillic = TpoNameNormalizer.NormalizeToCyrillic(p.ProgramPattern);
+            // Нормализуем паттерн политики
+            var normalizedPattern = TpoNameNormalizer.NormalizeProgramName(p.ProgramPattern);
 
-            bool matched =
-                processName.Contains(p.ProgramPattern, StringComparison.OrdinalIgnoreCase) ||
-                processLatin.Contains(patternLatin,       StringComparison.OrdinalIgnoreCase) ||
-                processCyrillic.Contains(patternCyrillic, StringComparison.OrdinalIgnoreCase) ||
-                processLatin.Contains(patternCyrillic,    StringComparison.OrdinalIgnoreCase) ||
-                processCyrillic.Contains(patternLatin,    StringComparison.OrdinalIgnoreCase);
+            // Сравниваем нормализованные имена
+            bool matched = string.Equals(normalizedProcessName, normalizedPattern, StringComparison.OrdinalIgnoreCase);
+
+            // Если точного совпадения нет, пробуем через транслит (для обратной совместимости)
+            if (!matched)
+            {
+                var processLatin = TpoNameNormalizer.NormalizeToLatin(processName);
+                var processCyrillic = TpoNameNormalizer.NormalizeToCyrillic(processName);
+                var patternLatin = TpoNameNormalizer.NormalizeToLatin(p.ProgramPattern);
+                var patternCyrillic = TpoNameNormalizer.NormalizeToCyrillic(p.ProgramPattern);
+
+                matched = processLatin.Contains(patternLatin, StringComparison.OrdinalIgnoreCase) ||
+                          processCyrillic.Contains(patternCyrillic, StringComparison.OrdinalIgnoreCase) ||
+                          processLatin.Contains(patternCyrillic, StringComparison.OrdinalIgnoreCase) ||
+                          processCyrillic.Contains(patternLatin, StringComparison.OrdinalIgnoreCase);
+            }
 
             if (!matched)
                 return false;
 
             // Exceptions (whitelist): comma-separated computer names
-            if (!string.IsNullOrWhiteSpace(p.Exceptions)
-                && computerName is not null)
+            if (!string.IsNullOrWhiteSpace(p.Exceptions) && computerName is not null)
             {
                 var exceptions = p.Exceptions
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries
-                              | StringSplitOptions.TrimEntries);
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-                if (exceptions.Any(e =>
-                    e.Equals(computerName, StringComparison.OrdinalIgnoreCase)))
+                var isException = exceptions.Any(e =>
+                    e.Equals(computerName, StringComparison.OrdinalIgnoreCase));
+
+                if (isException)
                 {
-                    _logger.LogDebug(
-                        "Process {name} excluded by exceptions list",
-                        processName);
+                    _logger.LogInformation(
+                        "Policy matched by process, but excluded by exceptions whitelist: process='{process}', policyId={policyId}, computer='{computer}'",
+                        processName,
+                        p.Id,
+                        computerName);
                     return false;
                 }
+
+                _logger.LogDebug(
+                    "Policy matched by process, exceptions whitelist present but computer not in list: process='{process}', policyId={policyId}, computer='{computer}'",
+                    processName,
+                    p.Id,
+                    computerName);
             }
 
             return true;
@@ -133,8 +142,11 @@ public class PolicyEvaluator
 
     private static Version ParseVersion(string raw)
     {
+        // Normalize: allow both "," and "." as version separators
+        // e.g. "20,7,2" / "20.7,2" → "20.7.2"
+        var clean = raw.Trim().Replace(',', '.');
+
         // Strip extra segments like "1.2.3.4.5" → take first 4
-        var clean = raw.Trim();
         var parts = clean.Split('.');
         if (parts.Length > 4)
             clean = string.Join(".", parts.Take(4));
@@ -142,6 +154,7 @@ public class PolicyEvaluator
         return System.Version.TryParse(clean, out var v)
             ? v
             : new System.Version(0, 0);
+
     }
 
     private static string GetAction(int blockType) => blockType switch

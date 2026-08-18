@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj": {}
+    "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj": {}
   },
   "projects": {
-    "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj": {
+    "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
+        "projectUniqueName": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
         "projectName": "versioncontrol.agent.tests",
-        "projectPath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
+        "projectPath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\versioncontrol.agent.tests.csproj",
         "packagesPath": "C:\\Users\\EvdokimovVA\\.nuget\\packages\\",
-        "outputPath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\obj\\",
+        "outputPath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent.tests\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -34,8 +34,8 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj": {
-                "projectPath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj"
+              "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj": {
+                "projectPath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj"
               }
             }
           }
@@ -88,7 +88,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.300/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.301/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -366,14 +366,14 @@
         }
       }
     },
-    "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj": {
+    "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj",
+        "projectUniqueName": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj",
         "projectName": "versioncontrol.agent",
-        "projectPath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj",
+        "projectPath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\versioncontrol.agent.csproj",
         "packagesPath": "C:\\Users\\EvdokimovVA\\.nuget\\packages\\",
-        "outputPath": "c:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\obj\\",
+        "outputPath": "C:\\techsoft\\repos\\VersionControlSystem\\agent\\versioncontrol.agent\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -448,7 +448,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.300/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.301/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",

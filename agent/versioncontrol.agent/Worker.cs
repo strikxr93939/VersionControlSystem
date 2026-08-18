@@ -13,13 +13,12 @@ public class Worker : BackgroundService
     private readonly PolicyEvaluator _evaluator;
     private readonly VersionPolicyChecker _versionPolicyChecker;
     private readonly TpoTaskRunner   _taskRunner;
+ 
+    private const int ScanIntervalMs = 10_000;
 
-
-    private const int ScanIntervalMs = 10_000;  // 10 seconds
-
-    // Deduplicate violations: don't re-report same program within this window
     private readonly Dictionary<string, DateTime> _recentViolations = new();
-    private static readonly TimeSpan ViolationCooldown = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ViolationCooldown = TimeSpan.FromMinutes(0);
+    private const bool KILL_ENABLED = true; // ← Установите false для теста
 
     public Worker(
         ILogger<Worker> logger,
@@ -29,7 +28,6 @@ public class Worker : BackgroundService
         PolicyEvaluator  evaluator,
         VersionPolicyChecker versionPolicyChecker,
         TpoTaskRunner    taskRunner)
-
     {
         _logger          = logger;
         _api             = api;
@@ -38,7 +36,6 @@ public class Worker : BackgroundService
         _evaluator       = evaluator;
         _versionPolicyChecker = versionPolicyChecker;
         _taskRunner      = taskRunner;
-
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -47,15 +44,17 @@ public class Worker : BackgroundService
             "Agent started on {machine} as {user}",
             Environment.MachineName,
             Environment.UserName);
+        
+        _logger.LogWarning(
+            "⚠️ KILL_ENABLED = {enabled} (процессы {action} убиваться!)", 
+            KILL_ENABLED,
+            KILL_ENABLED ? "БУДУТ" : "НЕ БУДУТ");
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-            await RunScanCycleAsync(stoppingToken);
-
-            // убираем лишние пробелы/разные форматы времени в логах при рассинхроне
-
+                await RunScanCycleAsync(stoppingToken);
                 await _taskRunner.CheckForTasksAsync(stoppingToken);
             }
             catch (OperationCanceledException)
@@ -76,8 +75,6 @@ public class Worker : BackgroundService
     private async Task RunScanCycleAsync(CancellationToken ct)
     {
         _logger.LogInformation("=== Scan cycle started at {time} ===", DateTime.Now);
-
-
 
         var policies = await _api.GetPoliciesAsync(ct);
         if (policies.Count == 0)
@@ -103,6 +100,7 @@ public class Worker : BackgroundService
         int checkedCount   = 0;
         int matchedCount   = 0;
         int violationCount = 0;
+        int killAttempts   = 0;
 
         foreach (var process in processes)
         {
@@ -113,7 +111,8 @@ public class Worker : BackgroundService
                 var result = await CheckProcessAsync(process, policies, ct);
                 checkedCount++;
                 if (result == CheckResult.Matched)   matchedCount++;
-                if (result == CheckResult.Violation) { matchedCount++; violationCount++; }
+                if (result == CheckResult.Violation) { violationCount++; }
+                if (result == CheckResult.KillAttempted) killAttempts++;
             }
             catch (Exception ex)
             {
@@ -126,366 +125,311 @@ public class Worker : BackgroundService
         CleanupCooldownCache();
 
         _logger.LogInformation(
-            "=== Scan complete. Checked: {checked}, Matched: {matched}, Violations: {v} ===",
-            checkedCount, matchedCount, violationCount);
+            "=== Scan complete. Checked: {checked}, Matched: {matched}, Violations: {v}, KillAttempts: {kills} ===",
+            checkedCount, matchedCount, violationCount, killAttempts);
     }
 
-    private enum CheckResult { NoMatch, Matched, Violation }
+    private enum CheckResult { NoMatch, Matched, Violation, KillAttempted }
 
-    private async Task<CheckResult> CheckProcessAsync(
+        private async Task<CheckResult> CheckProcessAsync(
         Process process,
         List<PolicyDto> policies,
         CancellationToken ct)
     {
-        var processName = process.ProcessName;
-
-        // 1. Policy match
-        var policy = _evaluator.MatchPolicy(
-            processName, policies, Environment.MachineName);
-
-        if (policy is null)
+        try
         {
-            _logger.LogTrace(
-                "  [{pid}] {name} — no policy match (env={machine})",
-                process.Id, processName, Environment.MachineName);
+            // Проверяем, не завершился ли процесс (с обработкой ошибок доступа)
+            try
+            {
+                if (process.HasExited)
+                    return CheckResult.NoMatch;
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5) // Access Denied
+            {
+                _logger.LogDebug("  Access denied to process {name} (PID={pid}) - skipping", 
+                    process.ProcessName, process.Id);
+                return CheckResult.NoMatch;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("  Cannot access process {name} (PID={pid}): {msg}", 
+                    process.ProcessName, process.Id, ex.Message);
+                return CheckResult.NoMatch;
+            }
+
+            var rawName = TpoNameNormalizer.GetFullProgramName(process);
+            var normalizedName = TpoNameNormalizer.NormalizeProgramName(rawName);
+
+            if (string.IsNullOrEmpty(normalizedName))
+                return CheckResult.NoMatch;
+
+            // Find matching policy with whitelist/exceptions support
+            var policy = _evaluator.MatchPolicy(
+                process.ProcessName,
+                policies,
+                Environment.MachineName);
+
+            if (policy == null)
+                return CheckResult.NoMatch;
+
+            // Detect version (using instance)
+            var version = _versionDetector.GetVersion(process);
+
+            // Evaluate violation (using instance)
+            (bool isViolation, string action) = _evaluator.Evaluate(version, policy);
+
+            if (!isViolation)
+                return CheckResult.Matched;
+
+            // Cooldown
+            var cooldownKey = $"{normalizedName}:{policy.Id}";
+            if (_recentViolations.TryGetValue(cooldownKey, out var lastReport) &&
+                (DateTime.UtcNow - lastReport).TotalMinutes < 5)
+            {
+                return CheckResult.Matched;
+            }
+
+            // Prepare violation request
+            var violationRequest = new ViolationRequest
+            {
+                ComputerName = Environment.MachineName,
+                ProgramName = process.ProcessName,
+                Version = version ?? "Unknown",
+                RequiredVersion = $"Min: {policy.MinVersion}, Max: {policy.MaxVersion}",
+                PolicyPattern = policy.ProgramPattern,
+                PolicyId = policy.Id.ToString(),
+                BlockType = policy.BlockType,
+                UserAction = action.ToString(),
+                Message = policy.Message ?? "Policy violation"
+            };
+
+            // ─── HARD BLOCK (Kill) ──────────────────────────────────────────
+            bool killAttempted = false;
+            if (policy.BlockType >= 2)
+            {
+                if (ShouldKillProcess(process, policy))
+                {
+                    // 🛑 УВЕДОМЛЕНИЕ ПОЛЬЗОВАТЕЛЯ
+                    try
+                    {
+                        var versionInfo = version ?? "не определена";
+                        var msg = $"Программа '{process.ProcessName}' была заблокирована.\n\n" +
+                                $"Причина: {policy.Message ?? "Работа в устаревшей версии запрещена"}\n" +
+                                $"Требуемая версия: {policy.MinVersion} - {policy.MaxVersion}\n" +
+                                $"Ваша версия: {versionInfo}\n\n" +
+                                $"Обратитесь к бригадиру или начальнику смены.";
+
+                        MessageBox.Show(
+                            msg,
+                            "Доступ запрещён",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Не удалось показать уведомление пользователю");
+                    }
+
+                    if (KILL_ENABLED)
+                    {
+                        _logger.LogWarning("  🔪 HardBlock: Killing {name} (PID={pid})", normalizedName, process.Id);
+                        KillProcess(process);
+                        killAttempted = true;
+                    }
+                }
+            }
+
+            // ─── SEND VIOLATION ─────────────────────────────────────────────
+            if (!_recentViolations.ContainsKey(cooldownKey))
+            {
+                _recentViolations[cooldownKey] = DateTime.UtcNow;
+            }
+
+            await _api.SendViolationAsync(violationRequest, ct);
+
+            return killAttempted ? CheckResult.KillAttempted : CheckResult.Violation;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in CheckProcessAsync");
             return CheckResult.NoMatch;
         }
-
-        _logger.LogDebug(
-            "  [{pid}] {name} — matched policy [{policyId}] pattern='{pattern}' blockType={bt}",
-            process.Id, processName, policy.Id, policy.ProgramPattern, policy.BlockType);
-
-
-        // 2. Version detection (process name → folder → file name → FileVersionInfo)
-        var version = _versionDetector.GetVersion(process);
-
-        _logger.LogInformation(
-            "  [{pid}] {name} → version: {v}",
-            process.Id, processName, version ?? "(none)");
-
-        // 3. Evaluate
-        var (isViolation, action) = _evaluator.Evaluate(version, policy);
-
-        if (!isViolation)
-        {
-            _logger.LogInformation(
-                "  [{pid}] {name} v{v} — OK (min={min} max={max})",
-                process.Id, processName,
-                version ?? "?",
-                policy.MinVersion ?? "—",
-                policy.MaxVersion ?? "—");
-            return CheckResult.Matched;
-        }
-
-        // 4. Cooldown
-        var key = $"{processName}:{policy.Id}";
-        if (_recentViolations.TryGetValue(key, out var lastReported)
-            && DateTime.UtcNow - lastReported < ViolationCooldown)
-        {
-            var remaining = ViolationCooldown - (DateTime.UtcNow - lastReported);
-            _logger.LogWarning(
-                "  Suppress violation due to cooldown: key={key} lastReported={last} remaining={remaining} (policy='{pattern}')",
-                key,
-                lastReported,
-                remaining,
-                policy.ProgramPattern);
-
-            return CheckResult.Matched;
-        }
-
-
-        _logger.LogWarning(
-            "  *** VIOLATION [{pid}] {name} v{v} | policy='{pattern}' min={min} max={max} blockType={bt} → {action}",
-            process.Id, processName,
-            version ?? "unknown",
-            policy.ProgramPattern,
-            policy.MinVersion ?? "—",
-            policy.MaxVersion ?? "—",
-            policy.BlockType,
-            action);
-
-        // 5. Kill if HardBlock
-        if (policy.BlockType >= 2)
-        {
-            _logger.LogWarning(
-                "  HardBlock kill branch: process='{name}' pid={pid} policyId={policyId} pattern='{pattern}'",
-                processName,
-                process.Id,
-                policy.Id,
-                policy.ProgramPattern);
-
-            TryKillProcessesInExeFolder(process, policy, actionCandidate: ref action);
-        }
-
-
-        _logger.LogInformation(
-            "  Preparing violation payload: computer='{computer}' program='{program}' policyId='{policyId}' policyPattern='{pattern}' blockType={bt} message='{msg}'",
-            Environment.MachineName,
-            processName,
-            policy.Id,
-            policy.ProgramPattern,
-            policy.BlockType,
-            policy.Message);
-
-
-        // 6. Report — include PolicyPattern so server/admin panel can display it
-        var violation = new ViolationRequest
-        {
-            ComputerName    = Environment.MachineName,
-            ProgramName     = processName,
-            Version         = version ?? "",
-            RequiredVersion = policy.MinVersion ?? "",
-            UserAction      = action,
-            UserName        = Environment.UserName,
-            PolicyId        = policy.Id.ToString(),
-            PolicyPattern   = policy.ProgramPattern,   // ← NEW
-            Message         = policy.Message,
-            BlockType       = policy.BlockType
-        };
-
-        _logger.LogInformation(
-            "  Sending violation: process={process} policyId={policyId} pattern='{pattern}' blockType={bt} action={action} version='{ver}' requiredMin='{min}'",
-            processName,
-            violation.PolicyId,
-            violation.PolicyPattern,
-            violation.BlockType,
-            violation.UserAction,
-            violation.Version,
-            violation.RequiredVersion);
-
-        var sent = await _api.SendViolationAsync(violation, ct);
-        if (sent)
-        {
-            _recentViolations[key] = DateTime.Now;
-
-            _logger.LogInformation(
-                "  Violation sent for {name} (cooldown started)", processName);
-        }
-        else
-        {
-            _logger.LogWarning(
-                "  Could not send violation for {name} — will retry next cycle", processName);
-        }
-
-
-        return CheckResult.Violation;
     }
 
-    private void TryKillProcessesInExeFolder(
-        Process process,
-        PolicyDto policy,
-        ref string actionCandidate)
+    /// <summary>
+    /// Находит политику, соответствующую нормализованному имени программы
+    /// </summary>
+    private PolicyDto? FindMatchingPolicy(string normalizedName, List<PolicyDto> policies)
+{
+    foreach (var policy in policies)
+    {
+        var normalizedPolicy = TpoNameNormalizer.NormalizeProgramName(policy.ProgramPattern);
+        if (string.Equals(normalizedName, normalizedPolicy, StringComparison.OrdinalIgnoreCase))
+            return policy;
+    }
+
+    return null;
+}
+
+
+    /// <summary>
+    /// Проверяет, должен ли быть убит процесс
+    /// Анализирует: имя процесса И версию И путь
+    /// Логика: если ХОТЯ БЫ ОДНА проверка говорит "все верно" - НЕ УБИВАЕМ
+    /// </summary>
+    private bool ShouldKillProcess(Process process, PolicyDto policy)
     {
         try
         {
-            var exePath = process.MainModule?.FileName;
+            // Проверяем, не завершился ли процесс
+            if (process.HasExited)
+            {
+                _logger.LogDebug("  Process {name} (PID={pid}) has exited, skipping", 
+                    process.ProcessName, process.Id);
+                return false;
+            }
+
+            string? exePath = null;
+            try
+            {
+                // Пытаемся получить MainModule
+                // Это может вызвать исключение для процессов других пользователей
+                exePath = process.MainModule?.FileName;
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5) // Access Denied
+            {
+                _logger.LogDebug("  Access denied to process {name} (PID={pid}) - skipping", 
+                    process.ProcessName, process.Id);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("  Cannot access process {name} (PID={pid}): {msg}", 
+                    process.ProcessName, process.Id, ex.Message);
+                return false;
+            }
+
             if (string.IsNullOrWhiteSpace(exePath))
             {
-                // Legacy fallback: if we can't resolve exe path, kill by ProcessName
-                TryKillProcessByName(process, policy);
-                actionCandidate = "Killed";
-                return;
+                _logger.LogDebug("  Cannot get exe path for {name} (PID={pid}), skipping kill", 
+                    process.ProcessName, process.Id);
+                return false;
             }
 
             var exeFolder = Path.GetDirectoryName(exePath);
             if (string.IsNullOrWhiteSpace(exeFolder))
             {
-                TryKillProcessByName(process, policy);
-                actionCandidate = "Killed";
-                return;
-            }
+                _logger.LogDebug("  Cannot get exe folder for {name} (PID={pid}), skipping kill", 
+                    process.ProcessName, process.Id);
+                return false;
+            } 
 
             var folderName = Path.GetFileName(exeFolder);
             var fileNameNoExt = Path.GetFileNameWithoutExtension(exePath);
 
-            // 1) version from process name
+            // Получаем версии из разных источников
             var procVer = _versionDetector.ExtractFromProcessName(process.ProcessName);
-            // 2) version from folder name
             var folderVer = _versionDetector.ExtractFromVersionForFolderName(folderName);
-            // 3) version from file name (without extension)
             var fileVer = _versionDetector.ExtractFromVersionForFileName(fileNameNoExt);
 
-            var procOk   = _versionPolicyChecker.VersionMeetsPolicy(procVer, policy);
+            // Проверяем соответствие политике для каждого источника
+            var procOk = _versionPolicyChecker.VersionMeetsPolicy(procVer, policy);
             var folderOk = _versionPolicyChecker.VersionMeetsPolicy(folderVer, policy);
-            var fileOk   = _versionPolicyChecker.VersionMeetsPolicy(fileVer, policy);
+            var fileOk = _versionPolicyChecker.VersionMeetsPolicy(fileVer, policy);
 
-            _logger.LogWarning(
-                "  HardBlock strict checks: process='{procName}' procVer='{procVer}' procOk={procOk}; folder='{folder}' folderVer='{folderVer}' folderOk={folderOk}; file='{file}' fileVer='{fileVer}' fileOk={fileOk} policy='{pattern}'",
-                process.ProcessName,
+            // Проверяем имя программы (должно совпадать с политикой)
+            // Важно: используем ту же логику, что и в CheckProcessAsync,
+            // т.к. ProcessName может отличаться от “полного” имени exe/папки.
+            var fullProgramName = TpoNameNormalizer.GetFullProgramName(process);
+            var normalizedName  = TpoNameNormalizer.NormalizeProgramName(fullProgramName);
+            var normalizedPolicy = TpoNameNormalizer.NormalizeProgramName(policy.ProgramPattern);
+
+            bool nameMatches = string.Equals(
+                normalizedName,
+                normalizedPolicy,
+                StringComparison.OrdinalIgnoreCase);
+
+
+            // Логируем все проверки
+            _logger.LogInformation(
+                "  Kill check: nameMatches={nameMatches} | " +
+                "procVer='{procVer}' procOk={procOk} | " +
+                "folderVer='{folderVer}' folderOk={folderOk} | " +
+                "fileVer='{fileVer}' fileOk={fileOk} | " +
+                "policy='{pattern}'",
+                nameMatches,
                 procVer ?? "(none)",
                 procOk,
-                exeFolder,
                 folderVer ?? "(none)",
                 folderOk,
-                fileNameNoExt,
                 fileVer ?? "(none)",
                 fileOk,
                 policy.ProgramPattern);
 
-            // Rule 4: if folder and file versions don't match -> ban
-            var folderFileMatch = _versionPolicyChecker.VersionsEqual(folderVer, fileVer);
-            if (!folderFileMatch)
+            // Важно: если политика уже сопоставлена, то повторная проверка имени в kill-логике
+            // может давать ложные пропуски. Поэтому не блокируем kill только из-за nameMatches.
+            // (nameMatches используем только для диагностики)
+            if (!nameMatches)
             {
-                _logger.LogWarning(
-                    "  HardBlock: folderVer and fileVer mismatch -> ban. folderVer='{folderVer}' fileVer='{fileVer}' exeFolder='{folder}'",
-                    folderVer ?? "(none)",
-                    fileVer ?? "(none)",
-                    exeFolder);
-
-                KillAllInFolder(process, exeFolder, policy, ref actionCandidate);
-                return;
+                _logger.LogInformation(
+                    "  ⚠️ Kill name differs, but policy was matched earlier. nameMatches={nameMatches}",
+                    nameMatches);
             }
 
-            // Strict decision according to user's rules:
-            // 1) if folderVer doesn't meet policy => kill
-            if (!folderOk)
+            // procOk/folderOk/fileOk — это «версия НЕ нарушает policy».
+            // По требованию:
+            //   - если ВЕРСИЯ ПРОХОДИТ ОГРАНИЧЕНИЯ ХОТЯ БЫ В ОДНОМ МЕСТЕ
+            //     (в имени процесса ИЛИ в имени папки ИЛИ в имени exe)
+            //     => НЕ убивать.
+            //   - если НИГДЕ не проходит (или версия отсутствует везде)
+            //     => убивать.
+            
+            var allSourcesFail = !procOk && !folderOk && !fileOk;
+
+            if (allSourcesFail)
             {
                 _logger.LogWarning(
-                    "  HardBlock: folderOk=false -> ban. folderVer='{folderVer}' policy='{pattern}'",
-                    folderVer ?? "(none)");
-
-                KillAllInFolder(process, exeFolder, policy, ref actionCandidate);
-                return;
+                    "  🔪 Kill DECISION: all sources failed (procOk={procOk}, folderOk={folderOk}, fileOk={fileOk}) - KILLING",
+                    procOk, folderOk, fileOk);
+                return true;
             }
 
-            // 2) if folderVer and fileVer are not equal -> ban (already handled earlier)
-
-            // 3) if process version doesn't meet policy and with folder/file both do NOT meet policy => ban
-            //    (по текущей реализации у нас folderOk==true, но оставим правило в явном виде)
-            if (!procOk)
-            {
-                if (!folderOk && !fileOk)
-                {
-                    _logger.LogWarning(
-                        "  HardBlock: procOk=false AND folderOk=false AND fileOk=false -> ban (procVer='{procVer}', folderVer='{folderVer}', fileVer='{fileVer}')",
-                        procVer ?? "(none)",
-                        folderVer ?? "(none)",
-                        fileVer ?? "(none)");
-
-                    KillAllInFolder(process, exeFolder, policy, ref actionCandidate);
-                    return;
-                }
-
-                // В остальных случаях (в т.ч. folderOk==true) — не убиваем по правилу пользователя
-                _logger.LogWarning(
-                    "  HardBlock: procOk=false but conditions for ban not met -> skip kill",
-                    procVer ?? "(none)");
-                return;
-            }
-
-            // procOk=true and folderOk=true and folder/file versions match => don't kill
-
-
-
-            _logger.LogWarning(
-                "  HardBlock: all strict checks passed (procOk={procOk}, folderOk={folderOk}, fileOk={fileOk}) -> skip kill",
-                procOk,
-                folderOk,
-                fileOk);
+            _logger.LogInformation(
+                "  ✅ Kill SKIPPED: at least one source passed policy (procOk={procOk}, folderOk={folderOk}, fileOk={fileOk})",
+                procOk, folderOk, fileOk);
+            return false;
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5)
+        {
+            _logger.LogDebug("  Access denied to process {name} (PID={pid}) - skipping kill", 
+                process.ProcessName, process.Id);
+            return false;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "HardBlock strict checks failed; fallback to ProcessName kill");
-            TryKillProcessByName(process, policy);
-            actionCandidate = "Killed";
+            _logger.LogError(ex, "  ❌ Error in ShouldKillProcess - defaulting to NOT kill");
+            return false; // В случае ошибки - НЕ УБИВАЕМ
         }
     }
 
-    private void KillAllInFolder(
-        Process process,
-        string exeFolder,
-        PolicyDto policy,
-        ref string actionCandidate)
-    {
-        var all = Process.GetProcesses();
-        int killed = 0;
-
-        foreach (var p in all)
-        {
-            try
-            {
-                if (p.HasExited) continue;
-
-                var pPath = p.MainModule?.FileName;
-                if (string.IsNullOrWhiteSpace(pPath)) continue;
-
-                var pFolder = Path.GetDirectoryName(pPath);
-                if (!string.Equals(pFolder, exeFolder, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                p.Kill(entireProcessTree: true);
-                killed++;
-            }
-            catch { /* ignore per-process */ }
-            finally { p.Dispose(); }
-        }
-
-        _logger.LogWarning(
-            "  HardBlock kill by exe folder='{folder}': killed={killed} for policy '{pattern}'",
-            exeFolder,
-            killed,
-            policy.ProgramPattern);
-
-        actionCandidate = "Killed";
-    }
-
-
-    private void TryKillProcessByName(Process process, PolicyDto policy)
+    /// <summary>
+    /// Убивает процесс
+    /// </summary>
+    private void KillProcess(Process process)
     {
         try
         {
-            var processName = process.ProcessName;
-            var toKill = Process.GetProcessesByName(processName);
-            if (toKill is null || toKill.Length == 0) return;
-
-            int killed = 0;
-            foreach (var p in toKill)
-            {
-                try
-                {
-                    if (!p.HasExited)
-                    {
-                        p.Kill(entireProcessTree: true);
-                        killed++;
-                    }
-                }
-                catch (Exception killEx)
-                {
-                    _logger.LogWarning(
-                        "  Failed to kill one instance {name} (PID={pid}): {err}",
-                        p.ProcessName, p.Id, killEx.Message);
-                }
-                finally
-                {
-                    p.Dispose();
-                }
-            }
-
-            _logger.LogWarning(
-                "  Killed {count} process(es) with name='{name}' per policy '{pattern}'",
-                killed,
-                processName,
-                policy.ProgramPattern);
+            process.Kill(entireProcessTree: true);
+            _logger.LogWarning("  🔪 Process killed: {name} (PID={pid})", 
+                process.ProcessName, process.Id);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex,
-                "  Failed to kill processes for {name} (PID={pid})",
+            _logger.LogError(ex, "  ❌ Failed to kill process: {name} (PID={pid})", 
                 process.ProcessName, process.Id);
         }
     }
-
-    private bool VersionMeetsPolicy(string? detectedVer, PolicyDto policy)
-    {
-        // PolicyEvaluator expects a null as "No version info"; here we treat null as NOT OK for HardBlock.
-        if (string.IsNullOrWhiteSpace(detectedVer))
-            return false;
-
-        var (isViolation, _) = _evaluator.Evaluate(detectedVer, policy);
-        return !isViolation;
-    }
-
-
 
     private void CleanupCooldownCache()
     {
