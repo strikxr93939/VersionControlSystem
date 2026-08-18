@@ -1,0 +1,3 @@
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\bin\Release\net10.0\publish\VersionControl.Domain.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\bin\Release\net10.0\publish\VersionControl.Domain.deps.json
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\bin\Release\net10.0\publish\VersionControl.Domain.pdb

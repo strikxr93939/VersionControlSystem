@@ -1,0 +1,11 @@
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\bin\Debug\net10.0\VersionControl.Shared.deps.json
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\bin\Debug\net10.0\VersionControl.Shared.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\bin\Debug\net10.0\VersionControl.Shared.pdb
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.GeneratedMSBuildEditorConfig.editorconfig
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.AssemblyInfoInputs.cache
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.AssemblyInfo.cs
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.csproj.CoreCompileInputs.cache
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\refint\VersionControl.Shared.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\VersionControl.Shared.pdb
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Shared\obj\Debug\net10.0\ref\VersionControl.Shared.dll
