@@ -1,33 +1,65 @@
-# VersionControl System — мониторинг и контроль версий ПО
+# VersionControl System
 
-Production-ready система для мониторинга версий программ на компьютерах и применения политик (предупреждения/уведомления/блокировки) при несоответствии.
+Система мониторинга и контроля версий программного обеспечения на компьютерах предприятия.
+
+Агенты на машинах отслеживают запущенные приложения, сверяют их версии с политиками сервера и сообщают о нарушениях в реальном времени. Дополнительно система умеет выдавать агентам задачи синхронизации/обновления ТПО (цехового ПО) и выполнять их на удалённых машинах.
 
 ---
+
+## Возможности
+
+- **Мониторинг процессов** — агент каждые 10 секунд сканирует запущенные процессы и сверяет их версии с активными политиками.
+- **Политики версий** — предупреждение (`Warned`), мягкая блокировка (`SoftBlock`), принудительное завершение (`Killed`), временная блокировка (`TimedBlock`).
+- **Определение версий** — из PE-ресурсов exe, имени папки, имени файла или имени процесса (в порядке приоритета).
+- **Онлайн-статус компьютеров** — heartbeat каждые ~30 секунд, уведомление об оффлайне при остановке агента.
+- **Задачи ТПО** — сервер ставит агенту задачи `UpdateTPO` / `CheckTPO`, агент выполняет скрипт синхронизации и возвращает лог результата.
+- **Массовое обновление** — постановка задачи `UpdateTPO` всем компьютерам из БД или компьютерам конкретного цеха.
+- **Привязка к цеху** — цех компьютера определяется автоматически из скрипта синхронизации (`$CURRENT_WORKSHOP = "7"`).
+- **Обновления в реальном времени** — админ-панель получает события через SignalR.
 
 ## Компоненты
 
-- **Admin Panel (React + SignalR)**: дашборд с обновлениями в реальном времени.
-- **API (ASP.NET Core Web API)**: хранение данных в **SQLite**, REST API + Swagger, события для UI через **SignalR**.
-- **Agent (.NET Worker Service)**: на компьютерах пользователей/серверов — сканирует процессы, определяет версии и отправляет нарушения в API.
+| Компонент | Технологии | Назначение |
+|---|---|---|
+| **Admin Panel** | React, SignalR | Дашборд: нарушения, политики, компьютеры, задачи ТПО |
+| **API** | ASP.NET Core Web API, EF Core, SQLite, SignalR | Хранение данных, REST API, Swagger, события для UI |
+| **Agent** | .NET Worker Service | Работает на компьютерах пользователей, следит за процессами и выполняет задачи |
 
-Порты (локально):
-- Admin Panel: `http://localhost:3000`
-- API / Swagger: `http://localhost:5186/swagger`
+Порты (локально): Admin Panel `http://localhost:3000`, API/Swagger `http://localhost:5186/swagger`.
 
----
+## Структура проекта
 
-## Быстрый старт (Windows, из корня репозитория)
+```text
+VersionControlSystem/
+├── backend/
+│   ├── VersionControl.Api/            # REST API, SignalR hub, контроллеры
+│   ├── VersionControl.Application/    # интерфейсы репозиториев
+│   ├── VersionControl.Domain/         # сущности и перечисления
+│   ├── VersionControl.Infrastructure/ # EF Core, миграции, AppDbContext
+│   └── VersionControl.Shared/         # общие DTO
+├── agent/
+│   ├── versioncontrol.agent/          # агент (Worker Service)
+│   │   ├── Services/                  # сканер процессов, политики, heartbeat, задачи ТПО
+│   │   └── batnikcheck_folders.ps1    # скрипт синхронизации ТПО (источник истины цеха)
+│   └── versioncontrol.agent.tests/    # unit-тесты агента
+├── admin-client/                      # React-админка
+│   └── src/                           # App.js, api.js, signalr.js
+├── deploy/
+│   └── install-service.ps1            # установка агента как Windows-службы
+├── scripts/                           # seed-скрипты для политик
+├── examples/
+│   └── update-tpo.bat                 # пример bat-обработчика задачи ТПО
+├── start-all.ps1                      # запуск всех компонентов одной командой
+└── fix-db.ps1                         # аварийное восстановление БД
+```
 
-Запустить все компоненты одним скриптом:
+## Быстрый старт (Windows)
+
+Запустить все компоненты из корня репозитория:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File start-all.ps1
 ```
-
-Результат:
-- API: `http://localhost:5186`
-- Swagger: `http://localhost:5186/swagger`
-- Admin Panel: `http://localhost:3000`
 
 Флаги:
 
@@ -39,78 +71,82 @@ powershell -ExecutionPolicy Bypass -File start-all.ps1 -ApiOnly
 powershell -ExecutionPolicy Bypass -File start-all.ps1 -NoFrontend
 ```
 
-Скрипт дополнительно задаёт `NODE_OPTIONS=--openssl-legacy-provider` для совместимости `react-scripts`.
+Скрипт задаёт `NODE_OPTIONS=--openssl-legacy-provider` для совместимости `react-scripts`.
 
----
-
-## Ручной запуск (если нужно)
-
-### 1) API
+### Ручной запуск
 
 ```bash
+# 1) API
 cd backend/VersionControl.Api
 dotnet run
-```
 
-Swagger: `http://localhost:5186/swagger`
-
-### 2) Agent
-
-```bash
+# 2) Agent
 cd agent/versioncontrol.agent
 dotnet run
-```
 
-### 3) Admin Panel
-
-```bash
+# 3) Admin Panel
 cd admin-client
 npm install
 npm start
 ```
 
----
+Адрес API для админки задаётся в `admin-client/.env` (`REACT_APP_API_URL`), по умолчанию — `http://localhost:5186`. Файл `.env` в репозиторий не коммитится.
 
-## Мини-тест end-to-end
+## Деплой агента на компьютеры
 
-1) Создайте тестовую политику через Swagger:
+Агент собирается в однофайловый self-contained exe и устанавливается как Windows-служба с автозапуском:
 
-`POST /api/policies`
-
-```json
-{
-  "programPattern": "notepad",
-  "minVersion": "99.0.0.0",
-  "blockType": 0,
-  "workshop": "Test",
-  "message": "Notepad version too old",
-  "isActive": true,
-  "startTime": "2026-01-01T00:00:00Z"
-}
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1
 ```
 
-2) Откройте **Notepad** на компьютере, где запущен Agent.
+Параметры установки:
 
-3) Через ~10 секунд проверьте Admin Panel — нарушение должно появиться (обновление через SignalR).
+| Параметр | По умолчанию | Описание |
+|---|---|---|
+| `-ExePath` | `deploy\agent-published\versioncontrol.agent.exe` | путь к exe агента |
+| `-ApiUrl` | `http://10.6.22.87:5186/` | адрес API |
+| `-Workshop` | `7` | цех (запасной вариант, если не определён из скрипта) |
+| `-ScriptPath` | `C:\techsoft\ТПО\batnik\batnikcheck_folders.ps1` | путь к скрипту синхронизации ТПО |
+| `-SkipPublish` | — | не пересобирать агент, если exe уже существует |
 
-4) Проверка данных через API:
+Служба: `VersionControlAgent`, тип запуска Automatic, автоматический рестарт после сбоев.
 
-`GET /api/violations`
+Конфигурация exe задаётся переменными окружения уровня Machine (`Api__BaseUrl`, `Tpo__Workshop`, `Tpo__ScriptPath`, `Tpo__TimeoutMinutes`).
 
----
+**Цех компьютера** агент читает из строки `$CURRENT_WORKSHOP = "N"` внутри скрипта синхронизации, лежащего на машине (`C:\techsoft\ТПО\batnik\batnikcheck_folders.ps1`). Если скрипт не найден или строка отсутствует — используется `Tpo:Workshop` из конфигурации.
 
-## Структура проекта
+## Задачи ТПО
 
-```text
-VersionControlSystem/
-├── backend/                 # API и бизнес-логика (слои Application/Domain/Infrastructure)
-│   └── VersionControl.Api/
-├── agent/                   # Agent (Worker Service)
-│   └── versioncontrol.agent/
-└── admin-client/           # React UI
-    └── src/
-        ├── App.js            # компоненты/вкладки
-        ├── api.js            # запросы к API
-        └── signalr.js        # подключение SignalR
+- Админ ставит задачу `UpdateTPO` / `CheckTPO` на конкретный компьютер или массово на цех/все компьютеры (вкладка «Компьютеры»).
+- Агент забирает задачу (`GET api/agent-tasks/pending`), запускает скрипт синхронизации через PowerShell с параметрами `-TaskType` и `-Workshop`, ожидает завершения (таймаут 30 минут).
+- Результат (лог + код возврата) отправляется в API и отображается во вкладке «Задачи ТПО».
+
+## API (основные роуты)
+
+| Метод | Роут | Назначение |
+|---|---|---|
+| GET/POST | `api/policies` | политики версий |
+| GET | `api/violations` | нарушения |
+| GET/POST | `api/computers` | компьютеры, регистрация |
+| POST | `api/computers/heartbeat` | heartbeat агента |
+| POST | `api/computers/offline` | уведомление об оффлайне |
+| GET | `api/agent-tasks/pending` | очередь задач для агента |
+| POST | `api/agent-tasks/bulk-update-tpo` | массовая постановка UpdateTPO |
+| POST | `api/tpo-sync/report` | отчёт о выполнении синхронизации ТПО |
+| GET | `api/tpo-sync/history` | история синхронизаций |
+
+Полная документация — в Swagger: `http://localhost:5186/swagger`.
+
+## Тесты
+
+```bash
+cd agent/versioncontrol.agent.tests
+dotnet test
 ```
 
+## Полезные файлы
+
+- `AGENT_CAPABILITIES.md` — подробное описание логики работы агента.
+- `deploy/install-service.ps1` — установка агента как службы.
+- `scripts/seed-policies.ps1` — наполнение БД тестовыми политиками.
