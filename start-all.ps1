@@ -50,7 +50,7 @@ if (-not $ApiOnly) {
 }
 
 Write-Host ""
-Write-Host "Started! Endpoints:" -ForegroundColor Green
+Write-Host "Started! Endpoints:" -ForegroundColor Green 
 Write-Host "  API:     http://localhost:5186"      -ForegroundColor White
 Write-Host "  Swagger: http://localhost:5186/swagger" -ForegroundColor White
 Write-Host "  Admin:   http://localhost:3000"      -ForegroundColor White

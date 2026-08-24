@@ -5,7 +5,8 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddWindowsService(options =>
 {
-    options.ServiceName = "VersionControl Agent";
+    // Должно совпадать с именем службы в deploy/install-service.ps1 (New-Service -Name).
+    options.ServiceName = "VersionControlAgent";
 });
 
 // ── HTTP client pointing at the API ───────────────────────────────────

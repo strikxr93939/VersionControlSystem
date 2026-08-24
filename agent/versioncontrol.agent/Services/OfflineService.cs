@@ -13,11 +13,13 @@ public sealed class OfflineService : BackgroundService
 {
     private readonly ApiService _api;
     private readonly ILogger<OfflineService> _logger;
+    private readonly IConfiguration _config;
 
-    public OfflineService(ApiService api, ILogger<OfflineService> logger)
+    public OfflineService(ApiService api, ILogger<OfflineService> logger, IConfiguration config)
     {
         _api = api;
         _logger = logger;
+        _config = config;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -81,6 +83,7 @@ public sealed class OfflineService : BackgroundService
         {
             computerName = Environment.MachineName,
             userName = Environment.UserName,
+            workshop = ScriptWorkshop.GetWorkshop(_config),
             reason,
             timestamp = DateTime.UtcNow
         };

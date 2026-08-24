@@ -62,8 +62,7 @@ public class ViolationsController : ControllerBase
                 RequiredVersion = v.RequiredVersion,
                 UserAction      = v.UserAction,
                 UserName        = v.UserName,
-                // Backward compatibility: some older DBs may miss Violations.Message.
-                Message         = string.Empty,
+                Message         = v.Message,
                 // Backward compatibility: some older DBs may miss PolicyPattern/PolicyId/BlockType.
                 PolicyPattern   = v.PolicyPattern,
                 PolicyId        = v.PolicyId,
@@ -248,8 +247,7 @@ public class ViolationsController : ControllerBase
         RequiredVersion = v.RequiredVersion,
         UserAction      = v.UserAction,
         UserName        = v.UserName,
-        // Backward compatibility: some existing DBs may miss Violations.Message column.
-        Message         = string.Empty,
+        Message         = v.Message,
         PolicyPattern   = v.PolicyPattern,
         PolicyId        = v.PolicyId,
         BlockType       = v.BlockType,

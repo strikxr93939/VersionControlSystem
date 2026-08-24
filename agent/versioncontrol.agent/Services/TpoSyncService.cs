@@ -22,10 +22,9 @@ public class TpoSyncService
         _api = api;
     }
 
-    public async Task RunAsync(string taskType, CancellationToken ct)
+    public async Task<SyncResult> RunAsync(string taskType, CancellationToken ct)
     {
-        var workshop = _config["Tpo:Workshop"] ?? "25";
-        var scriptPath = _config["Tpo:ScriptPath"] ?? "batnikcheck_folders.ps1";
+        var workshop = ScriptWorkshop.GetWorkshop(_config) ?? "25";
         var timeoutMinutes = _config.GetValue("Tpo:TimeoutMinutes", 30);
 
         _logger.LogInformation("TPO sync started. Workshop={workshop}, Task={taskType}", workshop, taskType);
@@ -39,18 +38,19 @@ public class TpoSyncService
 
         try
         {
-            // Определяем путь к скрипту
-            var exeDir = AppContext.BaseDirectory;
-            var fullScriptPath = Path.Combine(exeDir, scriptPath);
+            // Скрипт всегда лежит в фиксированном месте на целевой машине.
+            // Агент не выполняет проверки сам — он только запускает этот скрипт.
+            var checkedPaths = ScriptWorkshop.Candidates(_config).ToArray();
 
-            if (!File.Exists(fullScriptPath))
+            var fullScriptPath = checkedPaths.FirstOrDefault(File.Exists);
+
+            if (fullScriptPath is null)
             {
-                _logger.LogError("Script not found: {path}", fullScriptPath);
+                _logger.LogError("Script not found. Checked: {paths}", string.Join("; ", checkedPaths));
                 result.Success = false;
-                result.Log.Add($"[ERROR] Script not found: {fullScriptPath}");
-                result.LogText = string.Join(Environment.NewLine, result.Log);
+                result.Log.Add($"[ERROR] Script not found. Checked: {string.Join("; ", checkedPaths)}");
                 await _api.ReportTpoSyncAsync(result, ct);
-                return;
+                return result;
             }
 
             _logger.LogInformation("Running script: {path}", fullScriptPath);
@@ -115,12 +115,15 @@ public class TpoSyncService
                 result.Log.Add($"[ERROR] Script timeout after {timeoutMinutes} minutes");
                 _logger.LogWarning("TPO script timed out after {timeout} minutes", timeoutMinutes);
             }
+
+            return result;
         }
         catch (Exception ex)
         {
             result.Success = false;
             result.Log.Add($"[FATAL] {ex.Message}");
             _logger.LogError(ex, "TPO sync crashed");
+            return result;
         }
         finally
         {

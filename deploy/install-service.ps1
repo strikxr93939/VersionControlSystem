@@ -1,70 +1,114 @@
-# Run as Administrator
-# Installs VersionControl.Agent as a Windows Service
+# ============================================================================
+# Установка VersionControl.Agent как Windows-службы
+# Служба: VersionControlAgent, автозапуск при старте ПК (StartupType Automatic)
+#
+# Запуск (от имени администратора):
+#   powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1
+#
+# Параметры:
+#   -ExePath    путь к versioncontrol.agent.exe
+#               (по умолчанию: deploy\agent-published\versioncontrol.agent.exe)
+#   -ApiUrl     адрес API (по умолчанию: http://10.6.22.87:5186/)
+#   -Workshop   цех агента (по умолчанию: 7)
+#   -ScriptPath путь к ps1-скрипту синхронизации ТПО
+#   -SkipPublish не пересобирать агент, если exe уже существует
+# ============================================================================
 
 param(
     [string]$ApiUrl     = "http://10.6.22.87:5186/",
-    [string]$PublishDir = "$PSScriptRoot\agent-published",
+    [string]$ExePath    = "$PSScriptRoot\agent-published\versioncontrol.agent.exe",
+    [string]$Workshop   = "7",
+    [string]$ScriptPath = "C:\techsoft\ТПО\batnik\batnikcheck_folders.ps1",
     [switch]$SkipPublish
 )
 
+$ErrorActionPreference = "Stop"
+$ServiceName = "VersionControlAgent"
 
-$exePath = Join-Path $PublishDir "versioncontrol.agent.exe"
+# ── Проверка прав администратора ─────────────────────────────────────────
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-# Publish only if requested and the exe doesn't already exist in PublishDir
-if (-not $SkipPublish -and -not (Test-Path $exePath)) {
-    Write-Host "Publishing Agent (dotnet publish)..."
-    Push-Location "$PSScriptRoot\..\agent\versioncontrol.agent"
-    dotnet publish -c Release -r win-x64 --self-contained -o $PublishDir
-    Pop-Location
-} else {
-    Write-Host "Skipping publish (using existing $exePath)"
+if (-not $isAdmin) {
+    Write-Host "Ошибка: скрипт нужно запускать от имени администратора." -ForegroundColor Red
+    exit 1
 }
 
+# ── Сборка агента, если exe отсутствует ──────────────────────────────────
+if (-not (Test-Path $ExePath)) {
+    if ($SkipPublish) {
+        Write-Host "Ошибка: exe не найден: $ExePath" -ForegroundColor Red
+        exit 1
+    }
 
-Write-Host "Installing Windows Service..."
+    $csproj = Join-Path $PSScriptRoot "..\agent\versioncontrol.agent\versioncontrol.agent.csproj"
+    if (-not (Test-Path $csproj)) {
+        Write-Host "Ошибка: исходники не найдены ($csproj). Укажите -ExePath на собранный exe." -ForegroundColor Red
+        exit 1
+    }
 
-# If service already exists, remove it so BinaryPathName / Recovery can be updated
-$existing = Get-Service -Name "VersionControlAgent" -ErrorAction SilentlyContinue
+    $publishDir = Split-Path $ExePath -Parent
+    New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
+
+    Write-Host "Сборка агента (dotnet publish)..."
+    Push-Location (Split-Path $csproj -Parent)
+    dotnet publish -c Release -r win-x64 --self-contained -o $publishDir
+    Pop-Location
+
+    if (-not (Test-Path $ExePath)) {
+        Write-Host "Ошибка: сборка не дала exe: $ExePath" -ForegroundColor Red
+        exit 1
+    }
+}
+
+$fullExePath = (Resolve-Path $ExePath).Path
+
+# ── Удаление старой службы (если есть) ───────────────────────────────────
+$existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existing) {
-    Write-Host "Existing service found. Removing it..."
-    Stop-Service "VersionControlAgent" -ErrorAction SilentlyContinue
-    sc.exe delete "VersionControlAgent" | Out-Null
+    Write-Host "Обнаружена существующая служба $ServiceName — останавливаю и удаляю..."
+    Stop-Service $ServiceName -Force -ErrorAction SilentlyContinue
+    sc.exe delete $ServiceName | Out-Null
     Start-Sleep -Seconds 2
 }
 
+# ── Регистрация службы: автозапуск при старте ПК ────────────────────────
+# Кавычки вокруг пути обязательны, если путь содержит пробелы.
+$binaryPath = '"{0}"' -f $fullExePath
+
 New-Service `
-    -Name       "VersionControlAgent" `
-    -BinaryPathName $exePath `
+    -Name $ServiceName `
+    -BinaryPathName $binaryPath `
     -DisplayName "VersionControl Agent" `
-    -Description "Monitors running processes and enforces software version policies" `
+    -Description "Мониторинг версий ТПО и выполнение задач синхронизации" `
     -StartupType Automatic
 
-# Configure service Recovery: restart on failures.
-# Settings: First/Second/Third failure -> Restart service (1 minute delay)
-# This makes the agent much harder to “stop” by causing a crash.
-sc.exe failure "VersionControlAgent" reset= 60 actions= restart/60000/restart/60000/restart/60000 | Out-Null
+# ── Восстановление после сбоев (рестарт вместо остановки) ───────────────
+sc.exe failure $ServiceName reset= 60 actions= restart/60000/restart/60000/restart/60000 | Out-Null
 
-# Set Agent:ApiBaseUrl for the service
-# В некоторых окружениях запись в Machine запрещена (нет прав/политики).
-# Тогда вместо SetEnvironmentVariable используем файл конфигурации рядом с exe,
-# чтобы агент прочитал ApiUrl из appsettings.json.
+# ── Конфигурация через переменные окружения (exe однофайловый) ──────────
+# Двойное подчёркивание = разделитель ":" в ключах конфигурации.
+[Environment]::SetEnvironmentVariable("Api__BaseUrl", $ApiUrl, "Machine")
+[Environment]::SetEnvironmentVariable("Tpo__Workshop", $Workshop, "Machine")
+[Environment]::SetEnvironmentVariable("Tpo__ScriptPath", $ScriptPath, "Machine")
+[Environment]::SetEnvironmentVariable("Tpo__TimeoutMinutes", "30", "Machine")
 
-$appsettings = Join-Path $PublishDir "appsettings.json"
+# ── Запуск и проверка ────────────────────────────────────────────────────
+Start-Service $ServiceName
+Start-Sleep -Seconds 2
 
-$baseObj = @{
-    "Logging" = @{
-        "LogLevel" = @{
-            "Default" = "Information"
-        }
-    }
-    "Api" = @{
-        "BaseUrl" = $ApiUrl
-    }
+$svc = Get-Service $ServiceName
+Write-Host ""
+Write-Host "Служба установлена: $ServiceName"
+Write-Host "Статус: $($svc.Status)"
+Write-Host "Тип запуска: $($svc.StartType) (автозапуск при старте ПК)"
+Write-Host "Exe: $fullExePath"
+Write-Host "API: $ApiUrl"
+Write-Host "Цех: $Workshop"
+Write-Host "Скрипт: $ScriptPath"
+
+if ($svc.Status -ne "Running") {
+    Write-Host ""
+    Write-Host "ВНИМАНИЕ: служба не запустилась. Смотрите журнал:" -ForegroundColor Yellow
+    Write-Host "  Get-EventLog -LogName Application -Source VersionControlAgent -Newest 20" -ForegroundColor Yellow
+    exit 1
 }
-
-# Создаём/обновляем appsettings.json, если он не существует или отличается
-($baseObj | ConvertTo-Json -Depth 10 -Compress) | Out-File -FilePath $appsettings -Encoding UTF8
-
-Start-Service "VersionControlAgent"
-Write-Host "Service started. Status:"
-Get-Service "VersionControlAgent"

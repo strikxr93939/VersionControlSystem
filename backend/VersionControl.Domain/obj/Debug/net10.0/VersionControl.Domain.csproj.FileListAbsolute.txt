@@ -9,3 +9,4 @@ C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\obj\Debug\n
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\obj\Debug\net10.0\refint\VersionControl.Domain.dll
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\obj\Debug\net10.0\VersionControl.Domain.pdb
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\obj\Debug\net10.0\ref\VersionControl.Domain.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Domain\obj\Debug\net10.0\VersionControl.Domain.sourcelink.json

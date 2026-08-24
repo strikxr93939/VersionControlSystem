@@ -210,26 +210,9 @@ public class Worker : BackgroundService
                 if (ShouldKillProcess(process, policy))
                 {
                     // 🛑 УВЕДОМЛЕНИЕ ПОЛЬЗОВАТЕЛЯ
-                    try
-                    {
-                        var versionInfo = version ?? "не определена";
-                        var msg = $"Программа '{process.ProcessName}' была заблокирована.\n\n" +
-                                $"Причина: {policy.Message ?? "Работа в устаревшей версии запрещена"}\n" +
-                                $"Требуемая версия: {policy.MinVersion} - {policy.MaxVersion}\n" +
-                                $"Ваша версия: {versionInfo}\n\n" +
-                                $"Обратитесь к бригадиру или начальнику смены.";
-
-                        MessageBox.Show(
-                            msg,
-                            "Доступ запрещён",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning
-                        );
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Не удалось показать уведомление пользователю");
-                    }
+                    ShowBlockNotification(
+                        "Ваша версия ТПО устарела и больше не поддерживается. " +
+                        "Для обновления обратитесь к сменному мастеру или в ОАСУП.");
 
                     if (KILL_ENABLED)
                     {
@@ -428,6 +411,47 @@ public class Worker : BackgroundService
         {
             _logger.LogError(ex, "  ❌ Failed to kill process: {name} (PID={pid})", 
                 process.ProcessName, process.Id);
+        }
+    }
+
+    /// <summary>
+    /// Показывает пользователю причину блокировки.
+    /// Агент обычно работает как Windows-служба / задача SYSTEM (Session 0),
+    /// поэтому MessageBox недоступен на рабочем столе пользователя.
+    /// Сначала пробуем msg.exe (доставка во все интерактивные сессии),
+    /// иначе — MessageBox (работает при запуске из консоли).
+    /// </summary>
+    private void ShowBlockNotification(string message)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName    = "msg.exe",
+                Arguments   = $"* \"{message}\"",
+                UseShellExecute = false,
+                CreateNoWindow   = true
+            };
+
+            using var p = Process.Start(psi);
+            if (p is not null)
+            {
+                p.WaitForExit(5000);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "msg.exe unavailable, falling back to MessageBox");
+        }
+
+        try
+        {
+            MessageBox.Show(message, "Доступ запрещён", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось показать уведомление пользователю");
         }
     }
 

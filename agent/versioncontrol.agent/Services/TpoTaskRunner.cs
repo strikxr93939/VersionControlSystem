@@ -73,18 +73,33 @@ public class TpoTaskRunner
             using var cts = new CancellationTokenSource(
                 TimeSpan.FromMinutes(_config.GetValue("Tpo:TimeoutMinutes", 15)));
 
-            await _sync.RunAsync(task.TaskType, cts.Token);
+            var sync = await _sync.RunAsync(task.TaskType, cts.Token);
 
-            // Отчитываемся об успехе
-            await _api.ReportTaskResultAsync(task.Id, new AgentTaskResult
+            if (sync.Success)
             {
-                Status = "Completed",
-                ExitCode = 0,
-                Output = "TPO sync completed successfully"
-            });
+                // Отчитываемся об успехе
+                await _api.ReportTaskResultAsync(task.Id, new AgentTaskResult
+                {
+                    Status = "Completed",
+                    ExitCode = 0,
+                    Output = "TPO sync completed successfully"
+                });
+            }
+            else
+            {
+                // Скрипт не найден / упал / таймаут — показываем причину в UI
+                await _api.ReportTaskResultAsync(task.Id, new AgentTaskResult
+                {
+                    Status = "Failed",
+                    ExitCode = -1,
+                    Output = string.IsNullOrWhiteSpace(sync.LogText)
+                        ? "TPO sync failed"
+                        : sync.LogText
+                });
+            }
 
             _logger.LogInformation(
-                "Agent task {id} finished", task.Id);
+                "Agent task {id} finished (success={success})", task.Id, sync.Success);
         }
         catch (OperationCanceledException)
         {

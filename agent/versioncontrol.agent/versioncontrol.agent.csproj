@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>agent.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>versioncontrol.agent</AssemblyName>
     <RootNamespace>VersionControl.Agent</RootNamespace>
@@ -15,6 +16,8 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Упаковываем appsettings.json и ps1-скрипт внутрь exe — на ПК копируется один файл -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <PublishTrimmed>false</PublishTrimmed>
     
     <!-- Включаем все файлы в один exe -->

@@ -14,11 +14,13 @@ public class HeartbeatService : BackgroundService
 
     private readonly ApiService _api;
     private readonly ILogger<HeartbeatService> _logger;
+    private readonly IConfiguration _config;
 
-    public HeartbeatService(ApiService api, ILogger<HeartbeatService> logger)
+    public HeartbeatService(ApiService api, ILogger<HeartbeatService> logger, IConfiguration config)
     {
         _api    = api;
         _logger = logger;
+        _config = config;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -58,7 +60,7 @@ public class HeartbeatService : BackgroundService
             userName     = Environment.UserName,
             ipAddress    = GetLocalIp(),
             osVersion    = Environment.OSVersion.VersionString,
-            workshop     = (string?)null   // filled by server from existing record
+            workshop     = ScriptWorkshop.GetWorkshop(_config)
         };
 
         var sent = await _api.SendHeartbeatAsync(payload, ct);

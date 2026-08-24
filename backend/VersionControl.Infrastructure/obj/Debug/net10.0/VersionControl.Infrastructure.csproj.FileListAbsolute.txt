@@ -13,3 +13,4 @@ C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Infrastructure\obj
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Infrastructure\obj\Debug\net10.0\refint\VersionControl.Infrastructure.dll
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Infrastructure\obj\Debug\net10.0\VersionControl.Infrastructure.pdb
 C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Infrastructure\obj\Debug\net10.0\ref\VersionControl.Infrastructure.dll
+C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Infrastructure\obj\Debug\net10.0\VersionControl.Infrastructure.sourcelink.json

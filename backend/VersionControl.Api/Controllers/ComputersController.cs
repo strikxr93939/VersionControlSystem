@@ -138,6 +138,10 @@ public class ComputersController : ControllerBase
         computer.IpAddress  = request.IpAddress  ?? computer.IpAddress;
         computer.OSVersion  = request.OSVersion  ?? computer.OSVersion;
 
+        // Авто-регистрация через агент: если цех ещё не задан, заполняем из конфига агента.
+        if (string.IsNullOrWhiteSpace(computer.Workshop) && !string.IsNullOrWhiteSpace(request.Workshop))
+            computer.Workshop = request.Workshop;
+
         await _db.SaveChangesAsync();
 
         var dto = new

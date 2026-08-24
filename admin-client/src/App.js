@@ -587,7 +587,6 @@ const emptyComputer = {
 
 function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBulkUpdateTpoByWorkshop }) {
   const [form, setForm] = useState(emptyComputer);
-  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -690,10 +689,10 @@ function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBu
           <button
             style={styles.secondaryBtn}
             onClick={onBulkUpdateTpo}
-            disabled={bulkUpdating || computers.length === 0}
+            disabled={computers.length === 0}
             title="Поставить UpdateTPO всем компьютерам из БД"
           >
-            {bulkUpdating ? '⏳ Bulk UpdateTPO…' : '🧰 UpdateTPO всем'}
+            🧰 UpdateTPO всем
           </button>
           <button style={styles.secondaryBtn} onClick={() => setBulkOpen((o) => !o)}>
             {bulkOpen ? '✕ Закрыть массовое добавление' : '📋 Массовое добавление'}
@@ -722,12 +721,14 @@ function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBu
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>🏭 Цех {ws}</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8' }}>{list.length} компьютер(а/ов)</div>
+                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                    🟢 {list.filter((c) => c.isOnline).length} в сети / {list.length} всего
+                  </div>
                 </div>
                 <button
                   style={{ ...styles.btn, padding: '7px 14px', background: '#60a5fa' }}
                   onClick={() => onBulkUpdateTpoByWorkshop(ws)}
-                  disabled={bulkUpdating || list.length === 0}
+                  disabled={list.length === 0}
                   title={`Queue UpdateTPO только для workshop=${ws}`}
                 >
                   🔄 UpdateTPO по цеху
@@ -744,13 +745,14 @@ function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBu
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>📦 Прочие</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8' }}>{others.length} компьютер(а/ов)</div>
+                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                    🟢 {others.filter((c) => c.isOnline).length} в сети / {others.length} всего
+                  </div>
                 </div>
                 <button
                   style={{ ...styles.btn, padding: '7px 14px', background: '#334155' }}
-                  onClick={() => onBulkUpdateTpoByWorkshop('')}
-                  disabled={bulkUpdating || others.length === 0}
-                  title="Очередь UpdateTPO для non-standard workshop"
+                  disabled
+                  title="Массовое обновление для компьютеров без цеха не поддерживается"
                 >
                   🔄 UpdateTPO
                 </button>
@@ -798,7 +800,7 @@ function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBu
             <input style={styles.input} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="PC-001 (must match the machine hostname)" />
           </label>
           <label style={styles.label}>
-            Лаборатория (workshop)
+            Цех
             <input style={styles.input} value={form.workshop} onChange={(e) => set('workshop', e.target.value)} placeholder="Workshop A" />
           </label>
           <label style={styles.label}>
@@ -868,6 +870,63 @@ function ComputersPanel({ computers, onRefresh, onRunTask, onBulkUpdateTpo, onBu
                   style={{ ...styles.taskBtn, borderColor: '#60a5fa', color: '#60a5fa' }}
                   onClick={() => onRunTask(c.name, 'UpdateTPO')}
                   title="UpdateTPO обновляет и действующие, и тестовые ТПО + ярлыки"
+                >
+                  🔄 Обновить ТПО
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WorkshopPanel({ workshop, computers, onRunTask, onBulkUpdateTpoByWorkshop }) {
+  const list = computers.filter((c) => (c.workshop ?? '').toString().trim() === workshop);
+  const online = list.filter((c) => c.isOnline).length;
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>🏭 Цех {workshop}</h2>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={styles.meta}>
+            🟢 В сети: <b>{online}</b> из <b>{list.length}</b>
+          </span>
+          <button
+            style={{ ...styles.btn, padding: '7px 14px', background: '#60a5fa' }}
+            onClick={() => onBulkUpdateTpoByWorkshop(workshop)}
+            disabled={list.length === 0}
+          >
+            🔄 Обновить ТПО во всём цехе
+          </button>
+        </div>
+      </div>
+
+      {list.length === 0 ? (
+        <div style={styles.empty}>В этом цехе нет компьютеров.</div>
+      ) : (
+        <div style={styles.list}>
+          {list.map((c) => (
+            <div key={c.id} style={{ ...styles.card, borderLeft: `4px solid ${c.isOnline ? '#22c55e' : '#ef4444'}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontWeight: 700 }}>
+                  {c.isOnline ? '🟢' : '🔴'} {c.name}
+                </span>
+                <span style={{ color: '#9ca3af', fontSize: 13 }}>Последний раз: {timeAgo(c.lastSeen)}</span>
+              </div>
+
+              <div style={{ marginTop: 6, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                {c.ipAddress && <span style={styles.meta}>🌐 {c.ipAddress}</span>}
+                {c.lastUser && <span style={styles.meta}>👤 {c.lastUser}</span>}
+                {c.osVersion && <span style={styles.meta}>💿 {c.osVersion}</span>}
+              </div>
+
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed #334155', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  style={{ ...styles.taskBtn, borderColor: '#60a5fa', color: '#60a5fa' }}
+                  onClick={() => onRunTask(c.name, 'UpdateTPO')}
                 >
                   🔄 Обновить ТПО
                 </button>
@@ -1119,7 +1178,7 @@ export default function App() {
       stopped = true;
       conn.stop();
     };
-  }, []);
+  }, [loadViolations]);
 
   const handleDeleteViolation = async (id) => {
     try {
@@ -1185,14 +1244,32 @@ export default function App() {
     return age < 3600_000;
   });
   const runningTasks = tasks.filter((t) => t.status === 'Pending' || t.status === 'Running');
-
-  const offlineComputers = computers.filter((c) => !c.isOnline).length;
-  const inactivePolicies = policies.filter((p) => !p.isActive).length;
-  const failedTasks = tasks.filter((t) => t.status === 'Failed').length;
-  const freshViolations = violations.filter(
-    (v) => Date.now() - new Date(v.timestamp).getTime() < 3600000
-  ).length;
   const activePolicies = policies.filter((p) => p.isActive).length;
+
+  const workshopTabs = [...new Set(
+    computers
+      .map((c) => (c.workshop ?? '').toString().trim())
+      .filter(Boolean)
+  )].sort((a, b) => {
+    const na = Number(a);
+    const nb = Number(b);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+    if (!Number.isNaN(na)) return -1;
+    if (!Number.isNaN(nb)) return 1;
+    return a.localeCompare(b);
+  });
+
+  const navItems = [
+    ['violations', `🚨 Нарушения (${violations.length})`],
+    ['policies', `📋 Ограничения (${policies.length})`],
+    ['computers', `🖥️ Компьютеры (${computers.length})`],
+    ...workshopTabs.map((ws) => {
+      const list = computers.filter((c) => (c.workshop ?? '').toString().trim() === ws);
+      const online = list.filter((c) => c.isOnline).length;
+      return [`workshop:${ws}`, `🏭 Цех ${ws} (${online}/${list.length})`];
+    }),
+    ['tasks', `🧰 Задачи ТПО (${tasks.length})`],
+  ];
 
   return (
     <div style={styles.root}>
@@ -1239,79 +1316,8 @@ export default function App() {
         </div>
       </header>
 
-      <div
-        style={{
-          display: 'flex',
-          gap: 24,
-          padding: '8px 24px',
-          background: '#1e293b',
-          borderBottom: '1px solid #334155',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-        }}
-      >
-        <span style={{ fontSize: 13, color: '#94a3a8', fontWeight: 600, marginRight: 8 }}>⚡ Проблемы:</span>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 14, color: '#94a3a8' }}>🔴 Оффлайн:</span>
-          <span
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              color: offlineComputers > 0 ? '#ef4444' : '#22c55e',
-            }}
-          >
-            {offlineComputers}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 14, color: '#94a3a8' }}>⛔ Неактивные политики:</span>
-          <span
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              color: inactivePolicies > 0 ? '#f59e0b' : '#22c55e',
-            }}
-          >
-            {inactivePolicies}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 14, color: '#94a3a8' }}>❌ Ошибки задач:</span>
-          <span
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              color: failedTasks > 0 ? '#ef4444' : '#22c55e',
-            }}
-          >
-            {failedTasks}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 14, color: '#94a3a8' }}>🚨 Свежие нарушения (1ч):</span>
-          <span
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              color: freshViolations > 0 ? '#ef4444' : '#22c55e',
-            }}
-          >
-            {freshViolations}
-          </span>
-        </div>
-      </div>
-
       <nav style={styles.nav}>
-        {[
-          ['violations', `🚨 Нарушения (${violations.length})`],
-          ['policies', `📋 Ограничения (${policies.length})`],
-          ['computers', `🖥️ Компьютеры (${computers.length})`],
-          ['tasks', `🧰 Задачи ТПО (${tasks.length})`],
-        ].map(([key, label]) => (
+        {navItems.map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -1331,6 +1337,14 @@ export default function App() {
             onRefresh={loadComputers}
             onRunTask={handleRunTask}
             onBulkUpdateTpo={onBulkUpdateTpo}
+            onBulkUpdateTpoByWorkshop={onBulkUpdateTpoByWorkshop}
+          />
+        )}
+        {tab.startsWith('workshop:') && (
+          <WorkshopPanel
+            workshop={tab.slice('workshop:'.length)}
+            computers={computers}
+            onRunTask={handleRunTask}
             onBulkUpdateTpoByWorkshop={onBulkUpdateTpoByWorkshop}
           />
         )}

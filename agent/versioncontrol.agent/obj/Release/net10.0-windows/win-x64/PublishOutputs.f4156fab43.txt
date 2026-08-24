@@ -1,0 +1,9 @@
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\appsettings.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\deploy\agent-published\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\deploy\agent-published\appsettings.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\publish\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\publish\appsettings.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\publish\deploy\agent-published\appsettings.Development.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\publish\deploy\agent-published\appsettings.json
+C:\techsoft\repos\VersionControlSystem\deploy\agent-published\versioncontrol.agent.exe
