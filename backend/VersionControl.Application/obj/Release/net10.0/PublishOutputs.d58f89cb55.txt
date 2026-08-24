@@ -1,5 +1,0 @@
-C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Application\bin\Release\net10.0\publish\VersionControl.Application.dll
-C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Application\bin\Release\net10.0\publish\VersionControl.Application.deps.json
-C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Application\bin\Release\net10.0\publish\VersionControl.Application.pdb
-C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Application\bin\Release\net10.0\publish\VersionControl.Domain.dll
-C:\techsoft\repos\VersionControlSystem\backend\VersionControl.Application\bin\Release\net10.0\publish\VersionControl.Domain.pdb

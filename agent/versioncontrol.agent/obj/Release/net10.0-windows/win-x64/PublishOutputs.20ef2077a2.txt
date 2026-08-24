@@ -1,6 +1,0 @@
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\appsettings.Development.json
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\appsettings.json
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\deploy\agent-published\appsettings.Development.json
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\deploy\agent-published\appsettings.json
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\batnikcheck_folders.ps1
-C:\techsoft\repos\VersionControlSystem\agent\versioncontrol.agent\publish\versioncontrol.agent.exe

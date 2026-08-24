@@ -1,0 +1,37 @@
+# ===== Build output =====
+bin/
+obj/
+build/
+publish/
+published/
+agent-published/
+agent-published-test/
+out/
+dist/
+
+# ===== Node.js =====
+node_modules/
+.cache/
+.eslintcache
+
+# ===== .NET =====
+.vs/
+*.user
+*.suo
+*.userprefs
+
+# ===== SQLite (runtime data) =====
+*.db
+*.db-wal
+*.db-shm
+
+# ===== Environment & local =====
+.env
+mcp-shim/
+
+# ===== Logs =====
+*.log
+
+# ===== Editor =====
+.vscode/
+.idea/

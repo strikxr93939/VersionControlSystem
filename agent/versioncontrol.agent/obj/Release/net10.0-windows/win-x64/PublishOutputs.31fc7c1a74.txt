@@ -1,6 +1,0 @@
-C:\techsoft\agent-published\appsettings.Development.json
-C:\techsoft\agent-published\appsettings.json
-C:\techsoft\agent-published\deploy\agent-published\appsettings.Development.json
-C:\techsoft\agent-published\deploy\agent-published\appsettings.json
-C:\techsoft\agent-published\versioncontrol.agent.pdb
-C:\techsoft\agent-published\versioncontrol.agent.exe
